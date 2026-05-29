@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { ApiService } from '../../../core/services/api.service';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
+import { INVOICE_STATUS } from '../../../shared/enums';
 import { LucideAngularModule, CreditCard, Download } from 'lucide-angular';
 
 interface Invoice {
@@ -24,10 +25,10 @@ interface Invoice {
         <div class="bg-white rounded-2xl border border-slate-100 overflow-hidden">
           <table class="w-full text-sm">
             <thead><tr class="border-b border-slate-100">
-              <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">N° Facture</th>
+              <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">N Facture</th>
               <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Client</th>
               <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total</th>
-              <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Payé</th>
+              <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Paye</th>
               <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Reste</th>
               <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Statut</th>
               <th class="px-6 py-4 w-16"></th>
@@ -40,7 +41,7 @@ interface Invoice {
                   <td class="px-6 py-4 font-semibold text-slate-700">{{ inv.totalAmount | number:'1.2-2' }} MAD</td>
                   <td class="px-6 py-4 text-emerald-600 font-medium">{{ inv.totalPaid | number:'1.2-2' }} MAD</td>
                   <td class="px-6 py-4 font-medium" [class]="inv.remainingAmount > 0 ? 'text-rose-600' : 'text-slate-400'">{{ inv.remainingAmount | number:'1.2-2' }} MAD</td>
-                  <td class="px-6 py-4"><app-status-badge [status]="inv.status" /></td>
+                  <td class="px-6 py-4"><app-status-badge [status]="inv.status" [label]="invoiceStatusLabel(inv.status)" /></td>
                   <td class="px-6 py-4">
                     <button (click)="downloadPdf(inv.id)" class="p-2 rounded-lg text-slate-300 hover:text-blue-500 hover:bg-blue-50 transition-all duration-150" title="PDF">
                       <lucide-icon [img]="DownloadIcon" [size]="16"></lucide-icon>
@@ -66,7 +67,13 @@ export class InvoiceListComponent implements OnInit {
   private api = inject(ApiService);
   CreditCardIcon = CreditCard; DownloadIcon = Download;
   invoices = signal<Invoice[]>([]);
+
   ngOnInit(): void { this.api.getPage<Invoice>('/invoices', 0, 50).subscribe(res => this.invoices.set(res.content)); }
+
+  invoiceStatusLabel(status: string): string {
+    return INVOICE_STATUS[status]?.label || status;
+  }
+
   downloadPdf(id: string): void {
     this.api.getBlob(`/invoices/${id}/pdf`).subscribe(blob => {
       const u = window.URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = `facture-${id}.pdf`; a.click(); window.URL.revokeObjectURL(u);

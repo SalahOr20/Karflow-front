@@ -28,6 +28,10 @@ import { TokenService } from '../../../core/services/token.service';
                [class]="scrolled() ? 'text-slate-600 hover:text-blue-600' : 'text-white/80 hover:text-white'">
               Rechercher
             </a>
+            <a routerLink="/agencies" class="text-sm font-semibold transition-colors duration-200"
+               [class]="scrolled() ? 'text-slate-600 hover:text-blue-600' : 'text-white/80 hover:text-white'">
+              Agences
+            </a>
             <a href="#how-it-works" class="text-sm font-semibold transition-colors duration-200"
                [class]="scrolled() ? 'text-slate-600 hover:text-blue-600' : 'text-white/80 hover:text-white'">
               Comment ca marche
@@ -99,6 +103,7 @@ import { TokenService } from '../../../core/services/token.service';
         <div class="md:hidden fixed inset-0 top-16 bg-white z-40" style="animation: fo-slide-down 0.2s ease-out both;">
           <div class="p-6 space-y-2">
             <a routerLink="/search" (click)="mobileMenuOpen.set(false)" class="block px-4 py-3 text-base font-semibold text-slate-700 rounded-xl hover:bg-slate-50">Rechercher</a>
+            <a routerLink="/agencies" (click)="mobileMenuOpen.set(false)" class="block px-4 py-3 text-base font-semibold text-slate-700 rounded-xl hover:bg-slate-50">Agences</a>
             <a href="#how-it-works" (click)="mobileMenuOpen.set(false)" class="block px-4 py-3 text-base font-semibold text-slate-700 rounded-xl hover:bg-slate-50">Comment ca marche</a>
             <a href="#cities" (click)="mobileMenuOpen.set(false)" class="block px-4 py-3 text-base font-semibold text-slate-700 rounded-xl hover:bg-slate-50">Villes</a>
             <a href="#contact" (click)="mobileMenuOpen.set(false)" class="block px-4 py-3 text-base font-semibold text-slate-700 rounded-xl hover:bg-slate-50">Contact</a>

@@ -1,8 +1,9 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ApiService } from '../../../core/services/api.service';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
+import { RENTAL_STATUS } from '../../../shared/enums';
 import { LucideAngularModule, Plus, FileText, X } from 'lucide-angular';
 
 interface ClientOption { id: string; firstName: string; lastName: string }
@@ -13,15 +14,11 @@ interface Rental {
   totalAmount: number; status: string; vehicleLicensePlate: string; vehicleModelName: string;
   clientFullName: string; insuranceName: string | null;
 }
-interface RentalForm {
-  startDate: string; endDate: string; deposit: number; notes: string;
-  vehicleId: string; clientId: string; insuranceId: string;
-}
 
 @Component({
   selector: 'app-rental-list',
   standalone: true,
-  imports: [StatusBadgeComponent, DecimalPipe, FormsModule, LucideAngularModule],
+  imports: [StatusBadgeComponent, DecimalPipe, ReactiveFormsModule, LucideAngularModule],
   template: `
     <div class="animate-fade-in-up">
       <div class="flex items-center justify-between mb-8">
@@ -47,8 +44,8 @@ interface RentalForm {
           <table class="w-full text-sm">
             <thead><tr class="border-b border-slate-100">
               <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Client</th>
-              <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Véhicule</th>
-              <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Période</th>
+              <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Vehicule</th>
+              <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Periode</th>
               <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Montant</th>
               <th class="px-6 py-4 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Statut</th>
             </tr></thead>
@@ -59,7 +56,7 @@ interface RentalForm {
                   <td class="px-6 py-4 text-slate-500">{{ r.vehicleModelName }} — <span class="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">{{ r.vehicleLicensePlate }}</span></td>
                   <td class="px-6 py-4 text-slate-500 text-xs">{{ r.startDate }} → {{ r.actualReturnDate || r.endDate }}</td>
                   <td class="px-6 py-4 font-semibold text-slate-700">{{ r.totalAmount | number:'1.2-2' }} MAD</td>
-                  <td class="px-6 py-4"><app-status-badge [status]="r.status" /></td>
+                  <td class="px-6 py-4"><app-status-badge [status]="r.status" [label]="rentalStatusLabel(r.status)" /></td>
                 </tr>
               }
             </tbody>
@@ -77,7 +74,7 @@ interface RentalForm {
 
     <!-- Modal -->
     @if (showModal()) {
-      <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div class="fixed inset-0 z-[70] flex items-center justify-center p-4">
         <div class="absolute inset-0 bg-black/40 modal-backdrop" (click)="closeModal()"></div>
         <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto modal-panel">
           <div class="flex items-center justify-between p-6 border-b border-slate-100">
@@ -86,46 +83,58 @@ interface RentalForm {
               <lucide-icon [img]="XIcon" [size]="18"></lucide-icon>
             </button>
           </div>
-          <div class="p-6 space-y-4">
+          <form [formGroup]="form" (ngSubmit)="save()" class="p-6 space-y-4">
             @if (error()) {
               <div class="p-3 bg-rose-50 border border-rose-200 rounded-xl text-sm text-rose-600">{{ error() }}</div>
             }
             <div>
               <label class="block text-xs font-semibold text-slate-500 mb-1.5">Client *</label>
-              <select [(ngModel)]="form.clientId" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
-                <option value="">-- Sélectionner --</option>
+              <select formControlName="clientId" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
+                <option value="">-- Selectionner --</option>
                 @for (c of clientOptions(); track c.id) {
                   <option [value]="c.id">{{ c.firstName }} {{ c.lastName }}</option>
                 }
               </select>
+              @if (form.get('clientId')?.touched && form.get('clientId')?.invalid) {
+                <p class="text-xs text-rose-500 mt-1">Client obligatoire</p>
+              }
             </div>
             <div>
-              <label class="block text-xs font-semibold text-slate-500 mb-1.5">Véhicule *</label>
-              <select [(ngModel)]="form.vehicleId" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
-                <option value="">-- Sélectionner --</option>
+              <label class="block text-xs font-semibold text-slate-500 mb-1.5">Vehicule *</label>
+              <select formControlName="vehicleId" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
+                <option value="">-- Selectionner --</option>
                 @for (v of vehicleOptions(); track v.id) {
                   <option [value]="v.id">{{ v.vehicleModel.brand.name }} {{ v.vehicleModel.name }} — {{ v.licensePlate }}</option>
                 }
               </select>
+              @if (form.get('vehicleId')?.touched && form.get('vehicleId')?.invalid) {
+                <p class="text-xs text-rose-500 mt-1">Vehicule obligatoire</p>
+              }
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <label class="block text-xs font-semibold text-slate-500 mb-1.5">Date début *</label>
-                <input type="date" [(ngModel)]="form.startDate" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none" />
+                <label class="block text-xs font-semibold text-slate-500 mb-1.5">Date debut *</label>
+                <input type="date" formControlName="startDate" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none" />
+                @if (form.get('startDate')?.touched && form.get('startDate')?.invalid) {
+                  <p class="text-xs text-rose-500 mt-1">Date debut obligatoire</p>
+                }
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-500 mb-1.5">Date fin *</label>
-                <input type="date" [(ngModel)]="form.endDate" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none" />
+                <input type="date" formControlName="endDate" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none" />
+                @if (form.get('endDate')?.touched && form.get('endDate')?.invalid) {
+                  <p class="text-xs text-rose-500 mt-1">Date fin obligatoire</p>
+                }
               </div>
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div>
                 <label class="block text-xs font-semibold text-slate-500 mb-1.5">Caution (MAD)</label>
-                <input type="number" [(ngModel)]="form.deposit" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none" />
+                <input type="number" formControlName="deposit" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none" />
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-500 mb-1.5">Assurance</label>
-                <select [(ngModel)]="form.insuranceId" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
+                <select formControlName="insuranceId" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
                   <option value="">-- Aucune --</option>
                   @for (i of insuranceOptions(); track i.id) {
                     <option [value]="i.id">{{ i.name }}</option>
@@ -135,13 +144,13 @@ interface RentalForm {
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-500 mb-1.5">Notes</label>
-              <textarea [(ngModel)]="form.notes" rows="2" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none resize-none"></textarea>
+              <textarea formControlName="notes" rows="2" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none resize-none"></textarea>
             </div>
-          </div>
+          </form>
           <div class="flex justify-end gap-3 p-6 border-t border-slate-100">
             <button (click)="closeModal()" class="px-5 py-2.5 text-sm font-semibold text-slate-500 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors">Annuler</button>
-            <button (click)="save()" [disabled]="saving()" class="px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-blue-500 to-blue-600 rounded-xl shadow-lg shadow-blue-500/25 btn-press disabled:opacity-50">
-              {{ saving() ? 'Enregistrement...' : 'Créer' }}
+            <button (click)="save()" [disabled]="saving() || form.invalid" class="px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-blue-500 to-blue-600 rounded-xl shadow-lg shadow-blue-500/25 btn-press disabled:opacity-50">
+              {{ saving() ? 'Enregistrement...' : 'Creer' }}
             </button>
           </div>
         </div>
@@ -151,23 +160,45 @@ interface RentalForm {
 })
 export class RentalListComponent implements OnInit {
   private api = inject(ApiService);
+  private fb = inject(FormBuilder);
   PlusIcon = Plus; FileTextIcon = FileText; XIcon = X;
   rentals = signal<Rental[]>([]); activeStatus = signal<string | null>(null);
   clientOptions = signal<ClientOption[]>([]);
   vehicleOptions = signal<VehicleOption[]>([]);
   insuranceOptions = signal<InsuranceOption[]>([]);
-  statuses = [{ value: null, label: 'Toutes' },{ value: 'ACTIVE', label: 'Actives' },{ value: 'RESERVED', label: 'Réservées' },{ value: 'RETURNED', label: 'Retournées' },{ value: 'OVERDUE', label: 'En retard' },{ value: 'CANCELLED', label: 'Annulées' }];
+  statuses = [
+    { value: null, label: 'Toutes' },
+    { value: 'ACTIVE', label: RENTAL_STATUS['ACTIVE']?.label || 'Actives' },
+    { value: 'RESERVED', label: RENTAL_STATUS['RESERVED']?.label || 'Reservees' },
+    { value: 'RETURNED', label: RENTAL_STATUS['RETURNED']?.label || 'Retournees' },
+    { value: 'OVERDUE', label: RENTAL_STATUS['OVERDUE']?.label || 'En retard' },
+    { value: 'CANCELLED', label: RENTAL_STATUS['CANCELLED']?.label || 'Annulees' },
+  ];
 
   showModal = signal(false);
   saving = signal(false);
   error = signal('');
-  form: RentalForm = this.emptyForm();
+
+  form: FormGroup = this.fb.group({
+    startDate: ['', Validators.required],
+    endDate: ['', Validators.required],
+    deposit: [0, [Validators.min(0)]],
+    notes: [''],
+    vehicleId: ['', Validators.required],
+    clientId: ['', Validators.required],
+    insuranceId: [''],
+  });
 
   ngOnInit(): void { this.loadRentals(); }
+
+  rentalStatusLabel(status: string): string {
+    return RENTAL_STATUS[status]?.label || status;
+  }
+
   filterByStatus(status: string | null): void { this.activeStatus.set(status); this.loadRentals(); }
 
   openAdd(): void {
-    this.form = this.emptyForm();
+    this.form.reset({ startDate: '', endDate: '', deposit: 0, notes: '', vehicleId: '', clientId: '', insuranceId: '' });
     this.error.set('');
     this.loadDropdowns();
     this.showModal.set(true);
@@ -176,13 +207,14 @@ export class RentalListComponent implements OnInit {
   closeModal(): void { this.showModal.set(false); }
 
   save(): void {
-    if (!this.form.clientId || !this.form.vehicleId || !this.form.startDate || !this.form.endDate) {
-      this.error.set('Client, véhicule et dates sont obligatoires.');
+    this.form.markAllAsTouched();
+    if (this.form.invalid) {
+      this.error.set('Client, vehicule et dates sont obligatoires.');
       return;
     }
     this.saving.set(true);
     this.error.set('');
-    const body: any = { ...this.form };
+    const body: any = { ...this.form.getRawValue() };
     if (!body.insuranceId) body.insuranceId = null;
 
     this.api.post<Rental>('/rentals', body).subscribe({
@@ -200,9 +232,5 @@ export class RentalListComponent implements OnInit {
     this.api.getPage<ClientOption>('/clients', 0, 200).subscribe(res => this.clientOptions.set(res.content));
     this.api.getPage<VehicleOption>('/vehicles', 0, 200, { status: 'AVAILABLE' }).subscribe(res => this.vehicleOptions.set(res.content));
     this.api.getPage<InsuranceOption>('/insurances', 0, 50).subscribe(res => this.insuranceOptions.set(res.content));
-  }
-
-  private emptyForm(): RentalForm {
-    return { startDate: '', endDate: '', deposit: 0, notes: '', vehicleId: '', clientId: '', insuranceId: '' };
   }
 }

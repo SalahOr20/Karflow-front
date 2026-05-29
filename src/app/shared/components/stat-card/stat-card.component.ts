@@ -6,26 +6,24 @@ import { LucideAngularModule } from 'lucide-angular';
   standalone: true,
   imports: [LucideAngularModule],
   template: `
-    <div class="bg-white rounded-2xl p-5 hover-lift cursor-default border border-slate-100 group">
-      <div class="flex items-start justify-between">
-        <div>
-          <p class="text-sm font-medium text-slate-400 mb-1">{{ label }}</p>
-          <p class="text-3xl font-bold text-slate-800 tracking-tight">{{ value }}</p>
-          @if (trend) {
-            <div class="flex items-center gap-1 mt-2">
-              <span class="text-xs font-semibold px-1.5 py-0.5 rounded-md"
-                    [class]="trendUp ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'">
-                {{ trendUp ? '↑' : '↓' }} {{ trend }}
-              </span>
-              <span class="text-[11px] text-slate-400">vs mois dernier</span>
-            </div>
-          }
+    <div class="kpi-card group cursor-default">
+      <div class="flex items-start justify-between mb-4">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+             [class]="iconBgClass">
+          <lucide-icon [img]="icon" [size]="19" [class]="iconColorClass"></lucide-icon>
         </div>
-        <div class="w-12 h-12 rounded-2xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110"
-             [class]="gradientClass">
-          <lucide-icon [img]="icon" [size]="22" class="text-white"></lucide-icon>
-        </div>
+        @if (trend) {
+          <span class="inline-flex items-center gap-0.5 text-[11px] font-bold px-2 py-0.5 rounded-full"
+                [class]="trendUp ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'">
+            {{ trendUp ? '↑' : '↓' }} {{ trend }}
+          </span>
+        }
       </div>
+      <p class="text-[13px] font-medium text-gray-400 mb-1">{{ label }}</p>
+      <p class="text-[28px] font-extrabold text-gray-900 tracking-tight leading-none">{{ value }}</p>
+      @if (trend) {
+        <p class="text-[11px] text-gray-400 mt-1">vs mois dernier</p>
+      }
     </div>
   `
 })
@@ -35,16 +33,30 @@ export class StatCardComponent {
   @Input() value: string | number = 0;
   @Input() trend = '';
   @Input() trendUp = true;
-  @Input() color: 'blue' | 'emerald' | 'amber' | 'rose' | 'purple' | 'cyan' = 'blue';
+  @Input() color: 'blue' | 'emerald' | 'amber' | 'rose' | 'purple' | 'cyan' | 'gray' = 'blue';
 
-  get gradientClass(): string {
+  get iconBgClass(): string {
     const map: Record<string, string> = {
-      blue: 'bg-gradient-to-br from-blue-500 to-blue-600 shadow-lg shadow-blue-500/25',
-      emerald: 'bg-gradient-to-br from-emerald-500 to-emerald-600 shadow-lg shadow-emerald-500/25',
-      amber: 'bg-gradient-to-br from-amber-500 to-amber-600 shadow-lg shadow-amber-500/25',
-      rose: 'bg-gradient-to-br from-rose-500 to-rose-600 shadow-lg shadow-rose-500/25',
-      purple: 'bg-gradient-to-br from-purple-500 to-purple-600 shadow-lg shadow-purple-500/25',
-      cyan: 'bg-gradient-to-br from-cyan-500 to-cyan-600 shadow-lg shadow-cyan-500/25',
+      blue:    'bg-blue-50',
+      emerald: 'bg-emerald-50',
+      amber:   'bg-amber-50',
+      rose:    'bg-rose-50',
+      purple:  'bg-violet-50',
+      cyan:    'bg-cyan-50',
+      gray:    'bg-gray-100',
+    };
+    return map[this.color] || map['blue'];
+  }
+
+  get iconColorClass(): string {
+    const map: Record<string, string> = {
+      blue:    'text-blue-600',
+      emerald: 'text-emerald-600',
+      amber:   'text-amber-600',
+      rose:    'text-rose-600',
+      purple:  'text-violet-600',
+      cyan:    'text-cyan-600',
+      gray:    'text-gray-500',
     };
     return map[this.color] || map['blue'];
   }

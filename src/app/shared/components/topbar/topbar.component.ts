@@ -1,22 +1,28 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, OnInit } from '@angular/core';
 import { AuthService } from '../../../core/services/auth.service';
+import { SidebarService } from '../../services/sidebar.service';
 import { LucideAngularModule, Search, Bell, Moon, Sun } from 'lucide-angular';
+import { BreadcrumbComponent } from '../breadcrumb/breadcrumb.component';
 
 @Component({
   selector: 'app-topbar',
   standalone: true,
-  imports: [LucideAngularModule],
+  imports: [LucideAngularModule, BreadcrumbComponent],
   template: `
     <header class="fixed top-0 right-0 h-16 z-40 flex items-center justify-between px-6 transition-all duration-300
-                    bg-white/80 backdrop-blur-xl border-b border-slate-200/60"
+                    bg-white/80 backdrop-blur-xl border-b border-slate-200/60
+                    dark:bg-slate-900/80 dark:border-slate-700/60"
             [style.left.px]="sidebarWidth">
 
       <!-- Breadcrumb / Search -->
-      <div class="flex items-center gap-3">
-        <button class="flex items-center gap-2.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200/80 rounded-xl text-slate-400 transition-all duration-200 group w-64">
+      <div class="flex items-center gap-4">
+        <app-breadcrumb />
+        <button class="flex items-center gap-2.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200/80 rounded-xl text-slate-400 transition-all duration-200 group w-64
+                       dark:bg-slate-800 dark:hover:bg-slate-700">
           <lucide-icon [img]="SearchIcon" [size]="16" class="text-slate-400"></lucide-icon>
           <span class="text-sm">Rechercher...</span>
-          <kbd class="ml-auto text-[10px] font-mono bg-white text-slate-400 px-1.5 py-0.5 rounded border border-slate-200 group-hover:border-slate-300">⌘K</kbd>
+          <kbd class="ml-auto text-[10px] font-mono bg-white text-slate-400 px-1.5 py-0.5 rounded border border-slate-200 group-hover:border-slate-300
+                      dark:bg-slate-700 dark:border-slate-600">⌘K</kbd>
         </button>
       </div>
 
@@ -57,12 +63,19 @@ import { LucideAngularModule, Search, Bell, Moon, Sun } from 'lucide-angular';
     </header>
   `
 })
-export class TopbarComponent {
+export class TopbarComponent implements OnInit {
   authService = inject(AuthService);
+  private sidebarService = inject(SidebarService);
   SearchIcon = Search; BellIcon = Bell; MoonIcon = Moon; SunIcon = Sun;
 
-  sidebarWidth = 260;
+  get sidebarWidth(): number { return this.sidebarService.collapsed() ? 72 : 260; }
   isDark = false;
+
+  ngOnInit(): void {
+    const saved = localStorage.getItem('kf_theme');
+    this.isDark = saved === 'dark';
+    document.documentElement.classList.toggle('dark', this.isDark);
+  }
 
   initials(): string { return (this.authService.username() || '??').substring(0, 2).toUpperCase(); }
 
@@ -74,5 +87,6 @@ export class TopbarComponent {
   toggleDark(): void {
     this.isDark = !this.isDark;
     document.documentElement.classList.toggle('dark', this.isDark);
+    localStorage.setItem('kf_theme', this.isDark ? 'dark' : 'light');
   }
 }

@@ -1,13 +1,16 @@
-import { Component, OnInit, inject, signal, AfterViewInit } from '@angular/core';
+import { Component, OnInit, inject, signal, AfterViewInit, ElementRef, HostListener } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { FormsModule } from '@angular/forms';
+import { ReactiveFormsModule, FormControl } from '@angular/forms';
 import { LucideAngularModule, Search, MapPin, CalendarDays, Car, CalendarCheck, ShieldCheck, Star, ArrowRight, ChevronLeft, ChevronRight, Users, Fuel, Settings2 } from 'lucide-angular';
 import { ApiService } from '../../../core/services/api.service';
+import { debounceTime, distinctUntilChanged, switchMap, of, catchError } from 'rxjs';
+
+interface CityResult { id: string; name: string }
 
 @Component({
   selector: 'app-landing',
   standalone: true,
-  imports: [RouterLink, FormsModule, LucideAngularModule],
+  imports: [RouterLink, ReactiveFormsModule, LucideAngularModule],
   template: `
     <!-- ═══════ HERO ═══════ -->
     <section class="relative min-h-screen flex items-center justify-center overflow-hidden">
@@ -22,7 +25,7 @@ import { ApiService } from '../../../core/services/api.service';
         <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-white text-sm font-medium mb-8"
              style="animation: fo-fade-in 0.5s ease-out both;">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          +500 vehicules disponibles
+          {{ vehicleCount() }}+ véhicules disponibles
         </div>
 
         <!-- Title -->
@@ -30,7 +33,7 @@ import { ApiService } from '../../../core/services/api.service';
           <span class="fo-hero-word" style="animation-delay: 0ms">Louez</span>
           <span class="fo-hero-word" style="animation-delay: 100ms">la</span>
           <span class="fo-hero-word" style="animation-delay: 200ms">voiture</span>
-          <span class="fo-hero-word" style="animation-delay: 300ms">ideale,</span>
+          <span class="fo-hero-word" style="animation-delay: 300ms">idéale,</span>
           <br class="hidden sm:block" />
           <span class="fo-hero-word" style="animation-delay: 400ms">partout</span>
           <span class="fo-hero-word" style="animation-delay: 500ms">au</span>
@@ -45,18 +48,28 @@ import { ApiService } from '../../../core/services/api.service';
         <!-- Search Bar -->
         <div class="fo-float max-w-4xl mx-auto" style="animation: fo-fade-in 0.6s ease-out 0.9s both;">
           <div class="bg-white rounded-2xl shadow-2xl p-2 flex flex-col md:flex-row items-stretch gap-2">
-            <!-- City -->
-            <div class="flex-1 flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer">
+            <!-- City Autocomplete -->
+            <div class="flex-1 flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-50 transition-colors relative">
               <lucide-icon [img]="MapPinIcon" [size]="20" class="text-blue-500 shrink-0"></lucide-icon>
               <div class="text-left flex-1">
                 <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Ville</p>
-                <select [(ngModel)]="searchCity" class="w-full bg-transparent text-sm font-semibold text-slate-800 outline-none appearance-none cursor-pointer">
-                  <option value="">Toutes les villes</option>
-                  @for (city of cities; track city) {
-                    <option [value]="city">{{ city }}</option>
-                  }
-                </select>
+                <input type="text" [formControl]="citySearchCtrl"
+                       placeholder="Toutes les villes"
+                       autocomplete="off"
+                       (focus)="showCityDropdown.set(true)"
+                       class="w-full bg-transparent text-sm font-semibold text-slate-800 outline-none" />
               </div>
+              <!-- Dropdown -->
+              @if (showCityDropdown() && citySuggestions().length > 0) {
+                <div class="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl shadow-xl border border-slate-100 z-50 max-h-60 overflow-y-auto">
+                  @for (city of citySuggestions(); track city.id) {
+                    <button (mousedown)="selectCity(city)" class="w-full px-4 py-3 text-left text-sm font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-600 transition-colors flex items-center gap-2">
+                      <lucide-icon [img]="MapPinIcon" [size]="14" class="text-slate-300"></lucide-icon>
+                      {{ city.name }}
+                    </button>
+                  }
+                </div>
+              }
             </div>
             <div class="hidden md:block w-px bg-slate-200 my-2"></div>
             <!-- Start Date -->
@@ -64,7 +77,7 @@ import { ApiService } from '../../../core/services/api.service';
               <lucide-icon [img]="CalendarIcon" [size]="20" class="text-blue-500 shrink-0"></lucide-icon>
               <div class="text-left flex-1">
                 <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Depart</p>
-                <input type="date" [(ngModel)]="searchStart" class="w-full bg-transparent text-sm font-semibold text-slate-800 outline-none" />
+                <input type="date" [formControl]="startDateCtrl" class="w-full bg-transparent text-sm font-semibold text-slate-800 outline-none" />
               </div>
             </div>
             <div class="hidden md:block w-px bg-slate-200 my-2"></div>
@@ -73,7 +86,7 @@ import { ApiService } from '../../../core/services/api.service';
               <lucide-icon [img]="CalendarIcon" [size]="20" class="text-blue-500 shrink-0"></lucide-icon>
               <div class="text-left flex-1">
                 <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Retour</p>
-                <input type="date" [(ngModel)]="searchEnd" class="w-full bg-transparent text-sm font-semibold text-slate-800 outline-none" />
+                <input type="date" [formControl]="endDateCtrl" class="w-full bg-transparent text-sm font-semibold text-slate-800 outline-none" />
               </div>
             </div>
             <!-- Search Button -->
@@ -201,9 +214,8 @@ import { ApiService } from '../../../core/services/api.service';
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          @for (city of cityCards; track city.name; let i = $index) {
-            <a [routerLink]="'/search'" [queryParams]="{ city: city.name }"
-               class="relative group rounded-2xl overflow-hidden h-48 fo-card-hover fo-reveal"
+          @for (city of cityCards(); track city.name; let i = $index) {
+            <a (click)="navigateToCity(city)" class="relative group rounded-2xl overflow-hidden h-48 fo-card-hover fo-reveal cursor-pointer"
                [class.visible]="sectionsVisible()['cities']" [style.transition-delay]="(i * 80) + 'ms'">
               <img [src]="city.img" alt="" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
               <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"></div>
@@ -270,17 +282,22 @@ import { ApiService } from '../../../core/services/api.service';
 export class LandingComponent implements AfterViewInit {
   private router = inject(Router);
   private api = inject(ApiService);
+  private elRef = inject(ElementRef);
 
   SearchIcon = Search; MapPinIcon = MapPin; CalendarIcon = CalendarDays;
   CarIcon = Car; CalendarCheckIcon = CalendarCheck; ShieldIcon = ShieldCheck;
   StarIcon = Star; ArrowRightIcon = ArrowRight; ChevronLeftIcon = ChevronLeft; ChevronRightIcon = ChevronRight;
   UsersIcon = Users; FuelIcon = Fuel; SettingsIcon = Settings2;
 
-  searchCity = '';
-  searchStart = '';
-  searchEnd = '';
+  // Reactive form controls
+  citySearchCtrl = new FormControl('');
+  startDateCtrl = new FormControl('');
+  endDateCtrl = new FormControl('');
 
-  cities = ['Casablanca', 'Rabat', 'Marrakech', 'Tanger', 'Agadir', 'Fes', 'Meknes', 'Oujda', 'Kenitra', 'Tetouan', 'Essaouira', 'Nador'];
+  // City autocomplete state
+  citySuggestions = signal<CityResult[]>([]);
+  showCityDropdown = signal(false);
+  selectedCity = signal<CityResult | null>(null);
 
   steps = [
     { num: '01', icon: Search, title: 'Recherchez', desc: 'Entrez votre ville, vos dates et trouvez le vehicule parfait parmi des centaines d\'offres.' },
@@ -288,14 +305,14 @@ export class LandingComponent implements AfterViewInit {
     { num: '03', icon: Car, title: 'Partez serein', desc: 'Recuperez votre vehicule a l\'agence et profitez de votre voyage en toute tranquillite.' }
   ];
 
-  cityCards = [
-    { name: 'Casablanca', agencies: 8, img: 'https://images.unsplash.com/photo-1569383746724-6f1b882b8f46?w=600&q=80' },
-    { name: 'Marrakech', agencies: 6, img: 'https://images.unsplash.com/photo-1597212618440-806262de4f6b?w=600&q=80' },
-    { name: 'Tanger', agencies: 4, img: 'https://images.unsplash.com/photo-1553899017-fa17f2218f4d?w=600&q=80' },
-    { name: 'Rabat', agencies: 5, img: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=600&q=80' },
-    { name: 'Agadir', agencies: 3, img: 'https://images.unsplash.com/photo-1596627116790-af6f46dddbab?w=600&q=80' },
-    { name: 'Fes', agencies: 3, img: 'https://images.unsplash.com/photo-1549180030-48bf079fb38a?w=600&q=80' }
-  ];
+  cityCards = signal<{name: string; agencies: number; img: string; id: string}[]>([
+    { name: 'Casablanca', agencies: 0, img: 'https://images.unsplash.com/photo-1569383746724-6f1b882b8f46?w=600&q=80', id: '' },
+    { name: 'Marrakech', agencies: 0, img: 'https://images.unsplash.com/photo-1597212618440-806262de4f6b?w=600&q=80', id: '' },
+    { name: 'Tanger', agencies: 0, img: 'https://images.unsplash.com/photo-1581888227599-779811939961?w=600&q=80', id: '' },
+    { name: 'Rabat', agencies: 0, img: 'https://images.unsplash.com/photo-1572204292164-b35ba943fca7?w=600&q=80', id: '' },
+    { name: 'Agadir', agencies: 0, img: 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=600&q=80', id: '' },
+    { name: 'Fès', agencies: 0, img: 'https://images.unsplash.com/photo-1580502304784-8985b7eb7260?w=600&q=80', id: '' }
+  ]);
 
   testimonials = [
     { name: 'Amine B.', city: 'Casablanca', text: 'Service impeccable ! J\'ai trouve une voiture en 5 minutes. Le processus de reservation est fluide et l\'agence etait tres professionnelle.' },
@@ -303,6 +320,7 @@ export class LandingComponent implements AfterViewInit {
     { name: 'Youssef M.', city: 'Tanger', text: 'Application tres intuitive, prix competitifs et un excellent service client. Mon experience a ete parfaite du debut a la fin.' }
   ];
 
+  vehicleCount = signal(0);
   featuredVehicles = signal<any[]>([]);
   sectionsVisible = signal<Record<string, boolean>>({});
 
@@ -315,9 +333,55 @@ export class LandingComponent implements AfterViewInit {
     '1580273916550-e323be2ae537'
   ];
 
+  @HostListener('document:click', ['$event'])
+  onDocClick(event: Event): void {
+    if (!this.elRef.nativeElement.querySelector('.relative')?.contains(event.target)) {
+      this.showCityDropdown.set(false);
+    }
+  }
+
   ngAfterViewInit(): void {
+    this.loadVehicleCount();
     this.loadFeaturedVehicles();
+    this.loadCityCards();
     this.setupScrollObserver();
+    this.setupCityAutocomplete();
+  }
+
+  private loadVehicleCount(): void {
+    this.api.get<any>('/public/search', { page: 0, size: 1 }).pipe(
+      catchError(() => of({ totalElements: 0 }))
+    ).subscribe(res => {
+      this.vehicleCount.set(res?.totalElements ?? 0);
+    });
+  }
+
+  private setupCityAutocomplete(): void {
+    this.citySearchCtrl.valueChanges.pipe(
+      debounceTime(300),
+      distinctUntilChanged(),
+      switchMap(query => {
+        if (!query || query.length < 1) {
+          return of([]);
+        }
+        // Reset selected city when user types
+        this.selectedCity.set(null);
+        return this.api.get<any>('/public/cities', { q: query }).pipe(
+          catchError(() => of([]))
+        );
+      })
+    ).subscribe(results => {
+      // Handle both paginated and direct array responses
+      const cities = Array.isArray(results) ? results : (results?.content || []);
+      this.citySuggestions.set(cities);
+      this.showCityDropdown.set(cities.length > 0);
+    });
+  }
+
+  selectCity(city: CityResult): void {
+    this.selectedCity.set(city);
+    this.citySearchCtrl.setValue(city.name, { emitEvent: false });
+    this.showCityDropdown.set(false);
   }
 
   private loadFeaturedVehicles(): void {
@@ -327,9 +391,44 @@ export class LandingComponent implements AfterViewInit {
     });
   }
 
+  private loadCityCards(): void {
+    this.api.get<any>('/public/cities').pipe(
+      catchError(() => of([]))
+    ).subscribe(results => {
+      const cities: any[] = Array.isArray(results) ? results : (results?.content || []);
+      const defaultImages: Record<string, string> = {
+        'casablanca': 'https://images.unsplash.com/photo-1569383746724-6f1b882b8f46?w=600&q=80',
+        'marrakech': 'https://images.unsplash.com/photo-1597212618440-806262de4f6b?w=600&q=80',
+        'tanger': 'https://images.unsplash.com/photo-1581888227599-779811939961?w=600&q=80',
+        'rabat': 'https://images.unsplash.com/photo-1572204292164-b35ba943fca7?w=600&q=80',
+        'agadir': 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=600&q=80',
+        'fès': 'https://images.unsplash.com/photo-1580502304784-8985b7eb7260?w=600&q=80',
+      };
+      this.cityCards.update(cards =>
+        cards.map(card => {
+          const match = cities.find((c: any) => c.name.toLowerCase() === card.name.toLowerCase());
+          return {
+            ...card,
+            id: match?.id || '',
+            agencies: match?.agencyCount ?? 0
+          };
+        })
+      );
+    });
+  }
+
+  navigateToCity(city: { name: string; id: string }): void {
+    const params: any = {};
+    if (city.id) {
+      params.cityId = city.id;
+    } else {
+      params.city = city.name;
+    }
+    this.router.navigate(['/search'], { queryParams: params });
+  }
+
   private setupScrollObserver(): void {
     if (typeof IntersectionObserver === 'undefined') return;
-    const sections = ['how-it-works', 'cities'];
     const sectionKeys = ['how', 'cities', 'vehicles', 'testimonials'];
 
     const observer = new IntersectionObserver((entries) => {
@@ -343,11 +442,6 @@ export class LandingComponent implements AfterViewInit {
 
     setTimeout(() => {
       document.querySelectorAll('[data-reveal]').forEach(el => observer.observe(el));
-      // Also observe sections by id
-      sectionKeys.forEach(key => {
-        const el = document.querySelector(`[id="${key === 'how' ? 'how-it-works' : key}"], section:has([class*="fo-reveal"])`);
-      });
-      // Simple approach: reveal all sections that have the fo-reveal class after a delay based on scroll
       document.querySelectorAll('section').forEach((section, i) => {
         const key = ['hero', 'how', 'vehicles', 'cities', 'testimonials', 'cta'][i] || 'cta';
         section.setAttribute('data-reveal', key);
@@ -358,9 +452,14 @@ export class LandingComponent implements AfterViewInit {
 
   doSearch(): void {
     const params: any = {};
-    if (this.searchCity) params.city = this.searchCity;
-    if (this.searchStart) params.startDate = this.searchStart;
-    if (this.searchEnd) params.endDate = this.searchEnd;
+    const city = this.selectedCity();
+    if (city) {
+      params.cityId = city.id;
+    } else if (this.citySearchCtrl.value) {
+      params.city = this.citySearchCtrl.value;
+    }
+    if (this.startDateCtrl.value) params.from = this.startDateCtrl.value;
+    if (this.endDateCtrl.value) params.to = this.endDateCtrl.value;
     this.router.navigate(['/search'], { queryParams: params });
   }
 }

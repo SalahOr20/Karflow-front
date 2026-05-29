@@ -1,5 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { LucideAngularModule, Car, Building2, User, Mail, Lock, Phone, Loader2 } from 'lucide-angular';
@@ -7,7 +7,7 @@ import { LucideAngularModule, Car, Building2, User, Mail, Lock, Phone, Loader2 }
 @Component({
   selector: 'app-register',
   standalone: true,
-  imports: [FormsModule, RouterLink, LucideAngularModule],
+  imports: [ReactiveFormsModule, RouterLink, LucideAngularModule],
   template: `
     <div class="min-h-screen flex items-center justify-center bg-slate-50 px-6 py-12">
       <div class="w-full max-w-lg animate-fade-in-up">
@@ -31,48 +31,60 @@ import { LucideAngularModule, Car, Building2, User, Mail, Lock, Phone, Loader2 }
         }
 
         <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-8">
-          <form (ngSubmit)="onRegister()" class="space-y-4">
+          <form [formGroup]="registerForm" (ngSubmit)="onRegister()" class="space-y-4">
             <div>
               <label class="block text-sm font-semibold text-slate-600 mb-2">Nom de l'agence</label>
               <div class="relative">
                 <lucide-icon [img]="BuildingIcon" [size]="18" class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"></lucide-icon>
-                <input type="text" [(ngModel)]="organisationName" name="organisationName" required
+                <input type="text" formControlName="organisationName"
                        class="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all duration-200"
                        placeholder="Mon Agence" />
               </div>
+              @if (registerForm.get('organisationName')?.invalid && registerForm.get('organisationName')?.touched) {
+                <p class="text-xs text-red-500 mt-1">Nom de l'agence requis (2 caractères minimum)</p>
+              }
             </div>
             <div>
               <label class="block text-sm font-semibold text-slate-600 mb-2">Nom d'utilisateur</label>
               <div class="relative">
                 <lucide-icon [img]="UserIcon" [size]="18" class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"></lucide-icon>
-                <input type="text" [(ngModel)]="username" name="username" required
+                <input type="text" formControlName="username"
                        class="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all duration-200"
                        placeholder="johndoe" />
               </div>
+              @if (registerForm.get('username')?.invalid && registerForm.get('username')?.touched) {
+                <p class="text-xs text-red-500 mt-1">Nom d'utilisateur requis (3 caractères minimum)</p>
+              }
             </div>
             <div>
               <label class="block text-sm font-semibold text-slate-600 mb-2">Email</label>
               <div class="relative">
                 <lucide-icon [img]="MailIcon" [size]="18" class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"></lucide-icon>
-                <input type="email" [(ngModel)]="email" name="email" required
+                <input type="email" formControlName="email"
                        class="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all duration-200"
                        placeholder="votre@email.com" />
               </div>
+              @if (registerForm.get('email')?.invalid && registerForm.get('email')?.touched) {
+                <p class="text-xs text-red-500 mt-1">Email invalide</p>
+              }
             </div>
             <div>
               <label class="block text-sm font-semibold text-slate-600 mb-2">Mot de passe</label>
               <div class="relative">
                 <lucide-icon [img]="LockIcon" [size]="18" class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"></lucide-icon>
-                <input type="password" [(ngModel)]="password" name="password" required minlength="8"
+                <input type="password" formControlName="password"
                        class="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all duration-200"
                        placeholder="8 caractères minimum" />
               </div>
+              @if (registerForm.get('password')?.invalid && registerForm.get('password')?.touched) {
+                <p class="text-xs text-red-500 mt-1">Mot de passe requis (8 caractères minimum)</p>
+              }
             </div>
             <div>
               <label class="block text-sm font-semibold text-slate-600 mb-2">Téléphone</label>
               <div class="relative">
                 <lucide-icon [img]="PhoneIcon" [size]="18" class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"></lucide-icon>
-                <input type="tel" [(ngModel)]="phone" name="phone"
+                <input type="tel" formControlName="phone"
                        class="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all duration-200"
                        placeholder="0600000000" />
               </div>
@@ -101,19 +113,32 @@ import { LucideAngularModule, Car, Building2, User, Mail, Lock, Phone, Loader2 }
 export class RegisterComponent {
   private authService = inject(AuthService);
   private router = inject(Router);
+  private fb = inject(FormBuilder);
 
   CarIcon = Car; BuildingIcon = Building2; UserIcon = User; MailIcon = Mail; LockIcon = Lock; PhoneIcon = Phone; LoaderIcon = Loader2;
 
-  organisationName = ''; username = ''; email = ''; password = ''; phone = '';
+  registerForm = this.fb.group({
+    organisationName: ['', [Validators.required, Validators.minLength(2)]],
+    username: ['', [Validators.required, Validators.minLength(3)]],
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', [Validators.required, Validators.minLength(8)]],
+    phone: ['']
+  });
+
   loading = signal(false);
   error = signal('');
 
   onRegister(): void {
+    if (this.registerForm.invalid) {
+      this.registerForm.markAllAsTouched();
+      return;
+    }
     this.loading.set(true);
     this.error.set('');
+    const { username, email, password, phone, organisationName } = this.registerForm.value;
     this.authService.register({
-      username: this.username, email: this.email, password: this.password,
-      phone: this.phone || undefined, organisationName: this.organisationName
+      username: username!, email: email!, password: password!,
+      phone: phone || undefined, organisationName: organisationName!
     }).subscribe({
       next: () => this.router.navigate(['/backoffice/dashboard']),
       error: (err) => { this.loading.set(false); this.error.set(err.error?.message || "Erreur lors de l'inscription"); }

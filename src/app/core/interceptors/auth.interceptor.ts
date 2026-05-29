@@ -8,23 +8,26 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const tokenService = inject(TokenService);
   const authService = inject(AuthService);
 
-  const token = tokenService.getAccessToken();
-  let authReq = req;
+  // Always send cookies (HttpOnly tokens) + withCredentials
+  let authReq = req.clone({ withCredentials: true });
 
+  // Also send Bearer header as fallback (for localStorage tokens during migration)
+  const token = tokenService.getAccessToken();
   if (token && !req.url.includes('/auth/login') && !req.url.includes('/auth/register')) {
-    authReq = req.clone({
+    authReq = authReq.clone({
       setHeaders: { Authorization: `Bearer ${token}` }
     });
   }
 
   return next(authReq).pipe(
     catchError((error: HttpErrorResponse) => {
-      if (error.status === 401 && tokenService.getRefreshToken()) {
+      if (error.status === 401 && !req.url.includes('/auth/')) {
         return authService.refreshToken().pipe(
           switchMap(() => {
             const newToken = tokenService.getAccessToken();
             const retryReq = req.clone({
-              setHeaders: { Authorization: `Bearer ${newToken}` }
+              withCredentials: true,
+              setHeaders: newToken ? { Authorization: `Bearer ${newToken}` } : {}
             });
             return next(retryReq);
           }),

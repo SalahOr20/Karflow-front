@@ -1,5 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { LucideAngularModule, Car, Mail, Lock, Loader2 } from 'lucide-angular';
@@ -7,7 +7,7 @@ import { LucideAngularModule, Car, Mail, Lock, Loader2 } from 'lucide-angular';
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [FormsModule, RouterLink, LucideAngularModule],
+  imports: [ReactiveFormsModule, RouterLink, LucideAngularModule],
   template: `
     <div class="min-h-screen flex">
       <!-- Left panel - branding -->
@@ -58,27 +58,33 @@ import { LucideAngularModule, Car, Mail, Lock, Loader2 } from 'lucide-angular';
             </div>
           }
 
-          <form (ngSubmit)="onLogin()" class="space-y-5">
+          <form [formGroup]="loginForm" (ngSubmit)="onLogin()" class="space-y-5">
             <div>
               <label class="block text-sm font-semibold text-slate-600 mb-2">Email</label>
               <div class="relative">
                 <lucide-icon [img]="MailIcon" [size]="18" class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"></lucide-icon>
-                <input type="email" [(ngModel)]="email" name="email" required
+                <input type="email" formControlName="email"
                        class="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm
                               focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all duration-200"
                        placeholder="votre@email.com" />
               </div>
+              @if (loginForm.get('email')?.invalid && loginForm.get('email')?.touched) {
+                <p class="text-xs text-red-500 mt-1">Email invalide</p>
+              }
             </div>
 
             <div>
               <label class="block text-sm font-semibold text-slate-600 mb-2">Mot de passe</label>
               <div class="relative">
                 <lucide-icon [img]="LockIcon" [size]="18" class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"></lucide-icon>
-                <input type="password" [(ngModel)]="password" name="password" required
+                <input type="password" formControlName="password"
                        class="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm
                               focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all duration-200"
                        placeholder="••••••••" />
               </div>
+              @if (loginForm.get('password')?.invalid && loginForm.get('password')?.touched) {
+                <p class="text-xs text-red-500 mt-1">Mot de passe requis (6 caractères minimum)</p>
+              }
             </div>
 
             <button type="submit" [disabled]="loading()"
@@ -91,6 +97,12 @@ import { LucideAngularModule, Car, Mail, Lock, Loader2 } from 'lucide-angular';
               Se connecter
             </button>
           </form>
+
+          <div class="text-right mt-2">
+            <a routerLink="/forgot-password" class="text-sm text-blue-500 font-semibold hover:text-blue-600 transition-colors">
+              Mot de passe oublié ?
+            </a>
+          </div>
 
           <p class="text-center text-sm text-slate-400 mt-8">
             Pas encore de compte ?
@@ -106,19 +118,34 @@ import { LucideAngularModule, Car, Mail, Lock, Loader2 } from 'lucide-angular';
 export class LoginComponent {
   private authService = inject(AuthService);
   private router = inject(Router);
+  private fb = inject(FormBuilder);
 
   CarIcon = Car; MailIcon = Mail; LockIcon = Lock; LoaderIcon = Loader2;
 
-  email = '';
-  password = '';
+  loginForm = this.fb.group({
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', [Validators.required, Validators.minLength(6)]]
+  });
+
   loading = signal(false);
   error = signal('');
 
   onLogin(): void {
+    if (this.loginForm.invalid) {
+      this.loginForm.markAllAsTouched();
+      return;
+    }
     this.loading.set(true);
     this.error.set('');
-    this.authService.login({ email: this.email, password: this.password }).subscribe({
-      next: () => this.router.navigate(['/backoffice/dashboard']),
+    const { email, password } = this.loginForm.value;
+    this.authService.login({ email: email!, password: password! }).subscribe({
+      next: () => {
+        if (this.authService.roles().includes('SUPER_ADMIN')) {
+          this.router.navigate(['/platform/dashboard']);
+        } else {
+          this.router.navigate(['/backoffice/dashboard']);
+        }
+      },
       error: (err) => { this.loading.set(false); this.error.set(err.error?.message || 'Email ou mot de passe incorrect'); }
     });
   }
